@@ -1,15 +1,4 @@
-name: Android Build
 
-on:
-  push:
-    branches: [ "main" ]
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
 
       - name: Set up JDK
         uses: actions/setup-java@v4
