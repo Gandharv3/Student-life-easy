@@ -1,22 +1,16 @@
+- name: Install Android SDK Command Line Tools
+  uses: android-actions/setup-android@v3
 
-- name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+- name: Install Android SDK packages
+  run: |
+    sdkmanager --install "platform-tools" "platforms;android-33" "build-tools;33.0.2"
+    yes | sdkmanager --licenses
 
-      - name: Fix Buildozer SDK Manager Path
-        run: |
-          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
-          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+- name: Build APK
+  run: |
+    export ANDROID_SDK_ROOT="$ANDROID_HOME"
+    export ANDROID_HOME="$ANDROID_SDK_ROOT"
+    export PATH="$ANDROID_HOME/platform-tools:$PATH"
+    buildozer android debug
 
-          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "ERROR: sdkmanager not found"
-            exit 1
-          fi
-
-          mkdir -p "$SDK_DIR/tools/bin"
-          ln -sf "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager"
-
-          test -x "$SDK_DIR/tools/bin/sdkmanager"
-          echo "SDK MANAGER FIXED SUCCESSFULLY"
 
