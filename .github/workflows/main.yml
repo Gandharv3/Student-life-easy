@@ -1,101 +1,22 @@
-name: Build APK
 
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+- name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Setup Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.10'
-
-      - name: Install system and python dependencies
+      - name: Fix Buildozer SDK Manager Path
         run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev wget
-          pip install --upgrade pip wheel setuptools virtualenv
-          pip install buildozer cython
+          SDK_DIR="$HOME/.buildozer/android/platform/android-sdk"
+          SDK_ROOT="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 
-      - name: Auto-fix buildozer.spec
-        run: |
-          python3 -c '
-          import os, re
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager | head -n 1)
 
-          path = "buildozer.spec"
-          if not os.path.exists(path):
-              raise FileNotFoundError("buildozer.spec not found in repo root")
-
-          with open(path, "r", encoding="utf-8", errors="ignore") as f:
-              text = f.read()
-
-          text = re.sub(r"^\s*app\]\s*$", "[app]", text, count=1, flags=re.M)
-          if "[app]" not in text:
-              text = "[app]\n\n" + text
-
-          if not os.path.exists("main.py"):
-              with open("main.py", "w", encoding="utf-8") as mf:
-                  mf.write("from kivy.app import App\nfrom kivy.uix.label import Label\n\nclass MainApp(App):\n    def build(self):\n        return Label(text=\"Student Life Easy\")\n\nMainApp().run()\n")
-
-          defaults = {
-              "title": "Student Life Easy",
-              "package.name": "studentlifeeasy",
-              "package.domain": "org.example",
-              "source.dir": ".",
-              "source.include_exts": "py,png,jpg,kv,atlas",
-              "version": "0.1",
-              "requirements": "python3,kivy",
-              "orientation": "portrait",
-              "fullscreen": "0",
-              "android.api": "33",
-              "android.minapi": "21",
-              "android.build_tools_version": "33.0.2",
-              "android.accept_sdk_license": "True",
-          }
-
-          for key, val in defaults.items():
-              pattern = rf"^[#\s]*{re.escape(key)}\s*=.*$"
-              line = f"{key} = {val}"
-              if re.search(pattern, text, flags=re.M):
-                  text = re.sub(pattern, line, text, flags=re.M)
-              else:
-                  text = re.sub(r"(\[app\]\s*\n)", rf"\1{line}\n", text, count=1)
-
-          with open(path, "w", encoding="utf-8") as f:
-              f.write(text)
-          print("Auto-fix completed.")
-          '
-
-      - name: Pre-install Android SDK & build-tools
-        run: |
-          SDK_ROOT="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$SDK_ROOT/cmdline-tools"
-          if [ ! -d "$SDK_ROOT/cmdline-tools/latest" ]; then
-            wget -q https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -O /tmp/cmdtools.zip
-            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
-            mv /tmp/cmdtools/cmdline-tools "$SDK_ROOT/cmdline-tools/latest"
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: sdkmanager not found"
+            exit 1
           fi
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-33" "build-tools;33.0.2"
 
-      - name: Build APK
-        run: buildozer android debug
+          mkdir -p "$SDK_DIR/tools/bin"
+          ln -sf "$SDKMANAGER" "$SDK_DIR/tools/bin/sdkmanager"
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: android-apk
-          path: bin/*.apk
+          test -x "$SDK_DIR/tools/bin/sdkmanager"
+          echo "SDK MANAGER FIXED SUCCESSFULLY"
 
