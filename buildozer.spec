@@ -1,40 +1,91 @@
-[app]
+name: Build APK
 
-# (str) Title of your application
-title = Student Life Easy
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
-# (str) Package name
-package.name = studentlifeeasy
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
 
-# (str) Package domain
-package.domain = org.example
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
 
-# (str) Source code where the main java file lives
-source.include_exts = py,png,jpg,kv,atlas
+      - name: Setup Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
 
-# (list) Source ingredients
-source.include_patterns = assets/*,images/*
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git zip unzip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev cmake libffi-dev libssl-dev
+          pip install --upgrade pip wheel setuptools virtualenv
+          pip install buildozer cython
 
-# (str) Application versioning
-version = 0.1
+      - name: Auto-fix buildozer.spec
+        run: |
+          python3 -c '
+          import os, re
 
-# (list) App requirements
-requirements = python3,kivy
+          path = "buildozer.spec"
+          if not os.path.exists(path):
+              raise FileNotFoundError("buildozer.spec not found in repo root")
 
-# (str) Android entry point
-android.entrypoint = main
+          with open(path, "r", encoding="utf-8", errors="ignore") as f:
+              text = f.read()
 
-# (list) List of inclusions using pattern matching
-#android.presplash_color = #FFFFFF
+          # Fix broken first header if needed
+          text = re.sub(r"^\s*app\]\s*$", "[app]", text, count=1, flags=re.M)
+          if "[app]" not in text:
+              text = "[app]\n\n" + text
 
-# (int) Android API to use
-android.api = 33
+          # Ensure main.py exists if missing
+          if not os.path.exists("main.py"):
+              with open("main.py", "w", encoding="utf-8") as mf:
+                  mf.write("from kivy.app import App\nfrom kivy.uix.label import Label\n\nclass MainApp(App):\n    def build(self):\n        return Label(text=\"Student Life Easy\")\n\nMainApp().run()\n")
 
-# (int) Minimum API your APK will support
-android.minapi = 21
+          defaults = {
+              "title": "Student Life Easy",
+              "package.name": "studentlifeeasy",
+              "package.domain": "org.example",
+              "source.dir": ".",
+              "source.include_exts": "py,png,jpg,kv,atlas",
+              "version": "0.1",
+              "requirements": "python3,kivy",
+              "orientation": "portrait",
+              "fullscreen": "0",
+              "android.api": "33",
+              "android.minapi": "21",
+              "android.build_tools_version": "33.0.2",
+              "android.accept_sdk_license": "True",
+          }
 
-# (str) Android build-tools version to use
-android.build_tools_version = 33.0.2
+          for key, val in defaults.items():
+              pattern = rf"^[#\s]*{re.escape(key)}\s*=.*$"
+              line = f"{key} = {val}"
+              if re.search(pattern, text, flags=re.M):
+                  text = re.sub(pattern, line, text, flags=re.M)
+              else:
+                  text = re.sub(r"(\[app\]\s*\n)", rf"\1{line}\n", text, count=1)
 
-# (bool) If True, then automatically accept SDK license
-android.accept_sdk_license = True
+          with open(path, "w", encoding="utf-8") as f:
+              f.write(text)
+          print("Auto-fix completed successfully.")
+          '
+
+      - name: Build APK
+        run: buildozer android debug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: bin/*.apk
